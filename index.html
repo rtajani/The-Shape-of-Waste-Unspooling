@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unspooling: Proxy Metabolism of one spool of Polymaker PLA</title>
+<style>
+:root{
+  --bg:#121211; --panel:#1b1a18; --line:#34312c; --text:#ece7dc; --muted:#a09a8d;
+  --thread:#f6f2e8; --kraft:#b08a5a; --clay:#d2694a; --scrap:#ff9d5c; --ghost:#857f73; --warn:#ff5a4d;
+  --S:#ff7a6b; --T:#6fb3ff; --En:#6fd08c; --Ec:#f2c14e; --P:#c59bff;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans)}
+#spacer{height:800vh}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:999px;padding:4px 11px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--thread);outline-offset:2px}
+header{position:fixed;top:0;left:0;right:0;height:50px;display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px solid var(--line);background:rgba(18,18,17,.92);z-index:5}
+header h1{font-family:var(--serif);font-weight:500;font-size:19px;margin:0;white-space:nowrap}
+header .sub{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.chips{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}
+.chip{font-size:12px;padding:4px 10px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.chip i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.chip[aria-pressed="true"]{background:var(--text);color:#121211;border-color:var(--text)}
+#stage{position:fixed;top:50px;left:0;right:0;bottom:168px}
+#stage svg{width:100%;height:100%;display:block}
+#hud{position:fixed;left:0;right:0;bottom:0;height:168px;border-top:1px solid var(--line);background:var(--panel);display:grid;grid-template-columns:minmax(260px,1.05fr) minmax(330px,1.15fr) minmax(300px,1.1fr);z-index:5}
+#hud>div{padding:10px 16px;border-right:1px solid var(--line);min-width:0;overflow:hidden}
+#hud>div:last-child{border-right:0}
+.lab{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+#cap{font-family:var(--serif);font-size:16.5px;line-height:1.32;min-height:88px}
+#prog{height:3px;background:var(--line);border-radius:2px;margin:6px 0;overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:var(--thread)}
+.row{display:flex;align-items:center;gap:8px;font-size:12px;margin:5px 0}
+.row label{width:106px;color:var(--muted);flex:none}
+.row input[type=range]{flex:1;accent-color:#ece7dc;min-width:60px}
+.row output{font-family:var(--mono);font-size:11.5px;width:74px;text-align:right;flex:none}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{font-size:11.5px;padding:3px 9px}
+.seg button[aria-pressed="true"]{background:var(--text);color:#121211;border-color:var(--text)}
+#ledger{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;font-size:11.5px}
+#ledger div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px dotted var(--line);padding:2px 0;white-space:nowrap}
+#ledger b{font-family:var(--mono);font-weight:500}
+#ledger span{color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.tag{font-family:var(--mono);font-size:9.5px;letter-spacing:.04em;padding:1px 5px;border-radius:3px;border:1px solid currentColor;white-space:nowrap;vertical-align:1px}
+.tag.measured{color:#8fe3a4}.tag.told{color:#9cc9ff}.tag.published{color:#ece7dc}
+.tag.claimed{color:#f2c14e}.tag.estimate{color:#ffab7a}.tag.unverified{color:#ff7a6b}.tag.proposed{color:#d2694a}
+#drawer{position:fixed;top:50px;right:0;bottom:168px;width:min(410px,92vw);background:var(--panel);border-left:1px solid var(--line);transform:translateX(102%);transition:transform .25s;z-index:6;overflow:auto;overscroll-behavior:contain;padding:18px 20px 30px}
+#drawer.open{transform:none}
+#drawer h2{font-family:var(--serif);font-weight:500;font-size:23px;margin:0 30px 2px 0}
+#drawer .place{color:var(--muted);font-size:12.5px;margin-bottom:12px}
+#drawer p{font-size:14px;line-height:1.5;margin:0 0 12px}
+#drawer h3{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px;font-weight:600}
+#drawer ul{list-style:none;margin:0;padding:0}
+#drawer li{font-size:13px;line-height:1.45;padding:6px 0;border-bottom:1px dotted var(--line)}
+#drawer li .d{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
+#drawer a{color:var(--text);text-underline-offset:2px}
+#drawer .src{font-size:11px;color:var(--muted)}
+#close{position:absolute;top:14px;right:14px;width:30px;height:30px;padding:0;border-radius:50%}
+svg text{font-family:var(--sans);fill:var(--text)}
+.halo{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.st{cursor:pointer;transition:opacity .4s}
+.st:hover circle.n,.st:focus circle.n{stroke:var(--kraft);stroke-width:4}
+.st:focus{outline:none}
+.fade{transition:opacity .5s}
+.strand{fill:none;stroke-width:1.5;transition:opacity .3s}
+@media (max-width:1100px){header .sub{display:none}#hud{grid-template-columns:1fr 1fr}#hud>div:first-child{grid-column:1/3;border-bottom:1px solid var(--line)}#hud{height:250px}#stage,#drawer{bottom:250px}#cap{min-height:44px}}
+</style>
+</head>
+<body>
+<div id="spacer" aria-hidden="true"></div>
+
+<header>
+  <h1>Unspooling</h1>
+  <div class="sub">Proxy metabolism of one spool: Polymaker PLA, 1.75 mm, 1 kg, white. The Shape of Waste, A2.3</div>
+  <div class="chips" id="chips"></div>
+  <button id="bAbout" class="chip">How to read</button>
+  <button id="bSrc" class="chip">Sources</button>
+</header>
+
+<div id="stage"></div>
+
+<aside id="drawer" aria-live="polite"><button id="close" aria-label="Close panel">&times;</button><div id="dBody"></div></aside>
+
+<div id="hud">
+  <div>
+    <div class="lab">Reading the thread <span id="stepN"></span></div>
+    <div id="cap"></div>
+    <div id="prog"><i></i></div>
+    <div class="row" style="margin:0"><button id="bAll">Unspool everything</button><button id="bTop">Rewind</button><span style="color:var(--muted);font-size:11.5px">or scroll</span></div>
+  </div>
+  <div>
+    <div class="lab">Change the system</div>
+    <div class="row"><label for="iMonth">Academic year</label><input id="iMonth" type="range" min="0" max="11" step="1" value="2"><output id="oMonth"></output><button id="bPlay" style="font-size:11.5px;padding:3px 9px">Play year</button></div>
+    <div class="row"><label for="iScrap">Scrap at printer</label><input id="iScrap" type="range" min="10" max="50" step="1" value="35"><output id="oScrap"></output></div>
+    <div class="row"><label>Exit route</label><div class="seg" id="segRoute"></div></div>
+    <div class="row"><label for="iBrick">Into our bricks</label><input id="iBrick" type="range" min="0" max="40" step="1" value="0"><output id="oBrick"></output></div>
+  </div>
+  <div>
+    <div class="lab" style="display:flex;justify-content:space-between;align-items:center">Ledger <span class="seg" id="segScale"></span></div>
+    <div id="ledger"></div>
+    <div id="ledNote" style="font-size:10.5px;color:var(--muted);margin-top:5px;line-height:1.35"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var NS="http://www.w3.org/2000/svg";
+function el(n,a,p){var e=document.createElementNS(NS,n);for(var k in a){e.setAttribute(k,a[k]);}if(p)p.appendChild(e);return e;}
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+var reduceMotion=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------------- DATA ---------------- */
+var DIMS=[
+ {k:"S",name:"Society",c:"#ff7a6b"},{k:"T",name:"Technology",c:"#6fb3ff"},{k:"En",name:"Environment",c:"#6fd08c"},
+ {k:"Ec",name:"Economics",c:"#f2c14e"},{k:"P",name:"Politics",c:"#c59bff"}];
+
+var SRC={
+ i1:["Team interview with Stephen Spodaryk, GSD Fab Lab (fall 2026)",""],
+ i2:["GSD Zero Waste dashboard, transcribed from the screen during the interview. Year unconfirmed (2025, or 2026 to date)",""],
+ i3:["Team photograph of Polymaker cartons in Gund Hall: SKU PM70822, 10 spools, net 10 kg, gross 14 kg, Made in USA",""],
+ i4:["Team casting tests, November 2026",""],
+ i5:["Team estimate from the draft proxy diagram",""],
+ s1:["Polymaker: About, global locations","https://www.polymaker.com/about/"],
+ s2:["Polymaker US: pricing update and FAQ on US manufacturing","https://us.polymaker.com/blogs/news/us-pricing-update"],
+ s3:["Polymaker wholesale: USA made products","https://us-wholesale.polymaker.com/pages/usa-made-products"],
+ s4:["Polymaker wiki: About Polymaker, materials made in Houston","https://wiki.polymaker.com/polymaker-products/about-polymaker"],
+ s5:["Polymaker: PolyTerra PLA composting and carbon footprint (PDF)","https://cdn.shopify.com/s/files/1/0607/4289/files/PolyTerra-PLA-composting_and_carbon_footprint.pdf"],
+ s6:["Polymaker: Introducing PolyTerra PLA","https://polymaker.com/introducing-polyterra-pla/"],
+ s7:["Polymaker: Sustainability (cardboard spools)","https://polymaker.com/sustainability/"],
+ s8:["NatureWorks: About (Blair plant, capacity, owners)","https://natureworksllc.com/about"],
+ s9:["NatureWorks: Land use and food crops","https://natureworksllc.com/sustainability/sustainable-feedstocks/land-use-food-crops"],
+ s10:["NatureWorks: Ingeo technology (process)","https://www.natureworksllc.com/technology-and-products/ingeo-technology"],
+ s11:["IndustryWeek: Nebraska's innovative polymer plant","https://www.industryweek.com/leadership/companies-executives/article/21949058/locations-nebraskas-innovative-polymer-plant"],
+ s12:["Plasteurope: NatureWorks capacity and ISCC certification pledge","https://plasteurope.com/news/detail.asp?id=245992"],
+ s13:["FTC: Environmental claims, summary of the Green Guides","https://ftc.gov/business-guidance/resources/environmental-claims-summary-green-guides"],
+ s14:["16 CFR 260.8: Degradable claims","https://www.gpo.gov/fdsys/pkg/CFR-2013-title16-vol1/pdf/CFR-2013-title16-vol1-sec260-8.pdf"],
+ s15:["RSC Sustainability (2026): disintegration of 3D-printed vs injection-moulded PLA under industrial composting","https://pubs.rsc.org/en/content/articlehtml/2026/su/d5su00623f"],
+ s16:["All3DP: Is PLA biodegradable? Regulatory changes","https://all3dp.com/1/is-pla-biodegradable-regulatory-changes-could-force-companies-to-prove-it/"],
+ s17:["Song and Telenko (2017): Material and energy loss due to human and machine error in commercial FDM printers","https://eld.bl.uk/catalog/100045879719_0x000001"],
+ s18:["Perodeau et al., RSC Sustainability (2026): a PLA recycling initiative in academic research","https://pubs.rsc.org/en/content/articlehtml/2026/su/d5su00959f"],
+ s19:["Friends of the Mississippi River: 2025 Gulf dead zone size","https://fmr.org/updates/water-legislative/2025-gulf-dead-zone-size"],
+ s20:["Harvest Public Media (2026): USGS study on nutrient pollution","https://www.michiganpublic.org/2026-08-10/usgs-study-nutrient-pollution-dead-zone"],
+ s21:["Materials (2025): review of waste plastics in asphalt pavements and environmental risks","https://www.mdpi.com/1996-1944/18/15/3441"],
+ s22:["Tom's Hardware: American filament companies and tariffs","https://www.tomshardware.com/3d-printing/american-3d-printer-filament-companies-raise-the-flag-not-the-price"],
+ s23:["TME: PM70822, PolyTerra PLA, cotton white, 1.75 mm, 1 kg","https://www.tme.com/us/en-us/details/pm70822/3d-printers-and-accessories/polymaker/"],
+ s24:["Fabbaloo (2020): An update on RePLAy 3D","https://www.fabbaloo.com/2020/01/an-update-on-replay-3d"],
+ s25:["All3DP: Polymaker, the brand in a nutshell","https://all3dp.com/2/polymaker-brand-filament-explained/"],
+ s26:["3Dnatives: PolyTerra PLA and One Tree Planted","https://www.3dnatives.com/en/polyterra-environmentally-friendly-3d-printing-filament-270220215/"],
+ s28:["Bambu Lab US store: PLA Basic refill pack (lists 'Biodegradable' as a feature)","https://us.store.bambulab.com/products/pla-basic-refill-pack"],
+ s29:["B&H: Bambu Lab PLA Basic (reusable spool, embedded RFID tag)","https://www.bhphotovideo.com/c/product/1940029-REG/bambu_lab_a00_b9_1_75_1000_spl_pla_basic_blue.html"],
+ s30:["Bambu Lab press release, June 2026: PLA Pure (suppliers, air quality certification)","https://tools.prnewswire.com/en-us/live/20823/release/20260615EN83498"],
+ s31:["Galaxus: Bambu Lab PLA Basic (reusable spool claim)","https://galaxus.de/en/s1/product/bambu-lab-pla-basic-pla-175-mm-1000-g-green-3d-printer-filament-44157351"],
+ i6:["Team observation: Bambu PLA Basic is also used in the Fab Lab",""],
+ s27:["Supply Chain Dive: corn fiber textiles (NatureWorks on Midwest corn)","https://www.supplychaindive.com/news/corn-fiber-textiles-supply-chain/544003/"]
+};
+
+/* f: [value, label, evidence, [sources]] */
+var ST=[
+ {n:"Corn field",place:"Around Blair: eastern Nebraska, western Iowa",x:420,y:130,
+  blurb:"The filament begins as #2 yellow dent field corn. Only the starch goes on to become plastic. The protein goes to animal feed.",
+  steep:{S:"Farmers and machine operators who will never know this crop became a studio model.",T:"Industrial row cropping: hybrid seed, synthetic nitrogen, tile drainage.",En:"Nitrogen the crop does not take up drains toward the Mississippi and the Gulf.",Ec:"The resin maker calls Midwest corn the cheapest sugar in the world.",P:"Feedstock certification (ISCC) is a voluntary company pledge, not a rule."},
+  f:[["2.5 to 2.7 kg","corn per kg of resin. Our draft used 2.67. We have not found a source for it.","unverified",["i5"]],
+     ["< 0.03%","of the world corn crop feeds the Blair plant at capacity, by NatureWorks' account","claimed",["s9"]],
+     ["90 miles","radius the corn was expected to come from when the plant was built","published",["s11"]],
+     ["4,402 sq mi","Gulf hypoxic zone measured in 2025. Corn Belt fertilizer is a main driver.","published",["s19","s20"]]]},
+ {n:"Resin",place:"NatureWorks, Blair, Nebraska",x:650,y:130,
+  blurb:"Starch is milled out of the kernel, split into dextrose, fermented to lactic acid, closed into lactide rings and polymerized into Ingeo PLA pellets.",
+  steep:{S:"Owned by Cargill and Thailand's PTT Global Chemical. A plant town on the Missouri River.",T:"Fermentation plus a two-step lactide process. First commercial-scale PLA plant, running since 2002.",En:"Heat, power, water, wastewater. Carbon and energy per kg sit in the 2015 eco-profile, not yet in this map.",Ec:"Nameplate capacity of 150,000 tonnes a year, sold as the low-carbon alternative to oil.",P:"The phrase 'made from plants' is coined here and travels the whole thread."},
+  f:[["150,000 t/yr","nameplate capacity, online since 2002","published",["s8"]],
+     ["Cargill + PTT GC","joint owners","published",["s8"]],
+     ["starch, dextrose, lactic acid, lactide, PLA","the process chain","published",["s10"]],
+     ["not yet included","greenhouse gas and energy per kg of Ingeo (NatureWorks eco-profile, 2015)","unverified",[]]]},
+ {n:"Filament",place:"Polymaker, Missouri City, Texas",x:880,y:130,
+  blurb:"Pellets are compounded with minerals, melted, drawn to 1.75 mm, cooled and wound. Our carton says Made in USA. Polymaker says its US goods combine imported and domestic inputs, so the resin's origin for this batch is not confirmed.",
+  steep:{S:"Founded by materials scientists in Changshu in 2013. The Texas plant is new and still ramping up.",T:"PolyTerra is PLA plus a mineral compound. Polymaker says that cuts plastic content 15 to 20%.",En:"Extrusion energy and scrap are unpublished. The mineral filler is unnamed.",Ec:"About 10% of Polymaker SKUs are US-made, aimed first at bulk and wholesale buyers.",P:"Tariffs on Chinese imports brought a 10% US price rise in May 2025. US extrusion sidesteps them."},
+  f:[["PM70822","the SKU on the cartons in Gund. Distributors list it as PolyTerra PLA, cotton white.","measured",["i3","s23"]],
+     ["Made in USA","printed on the carton label","measured",["i3"]],
+     ["NatureWorks Ingeo","the resin Polymaker names for PolyTerra","claimed",["s5"]],
+     ["15 to 20%","less plastic than plain PLA, by Polymaker's account","claimed",["s5"]],
+     ["Open question","Polymaker's published list of Houston-made materials names PolyLite PLA, not PolyTerra. Our draft diagram also said PolyLite. The spool label should settle it.","unverified",["s4"]]]},
+ {n:"Spool and label",place:"The object as sold",x:1110,y:130,
+  blurb:"A kilogram of filament on a cardboard spool, boxed, ten to a carton. This is also where the story is attached: bioplastic, compost-tested, one tree planted for every spool.",
+  steep:{S:"The label speaks to a maker who wants to print without guilt.",T:"Cardboard spools replaced plastic ones across the range.",En:"Polymaker's compost test: 93.6% gone in 45 days, as small pellets at 60 °C. A model in a bin is neither.",Ec:"About $20 a spool. The partner charity plants a tree for about a dollar.",P:"FTC Green Guides: 'degradable' means fully broken down within a year of customary disposal."},
+  f:[["about 400 g","of packaging per spool: a carton of ten weighs 14 kg gross, 10 kg net","measured",["i3"]],
+     ["93.6% in 45 days","degradation in Polymaker's ISO 14855-1 test, on small pellets at 60 °C","claimed",["s5"]],
+     ["4 kg vs 22 kg","CO2 to make and ship a spool, against what a mature tree absorbs each year","claimed",["s6"]],
+     ["1 year","limit for an unqualified degradable claim after customary disposal","published",["s13","s14"]],
+     ["55 to 60 °C","conditions of industrial composting, where PLA does break down","published",["s15"]]]},
+ {n:"Freight",place:"Blair to Missouri City to Cambridge",x:1340,y:130,
+  blurb:"By our estimate the matter in this spool travels about 3,900 km overland before it reaches Gund Hall, if the resin is Ingeo and the extrusion is in Texas.",
+  steep:{S:"Truck drivers, warehouse staff, Harvard receiving.",T:"Pallets and cartons marked keep dry, this side up.",En:"Diesel freight, not yet quantified here.",Ec:"Bought by the pallet, which matches how the Texas plant sells.",P:"An imported spool would add about 11,600 km and a tariff."},
+  f:[["1,300 km","Blair to Missouri City","estimate",["i5"]],
+     ["2,600 km","Missouri City to Cambridge","estimate",["i5"]],
+     ["11,600 km","Changshu to Cambridge, the route this spool appears to avoid","estimate",["i5"]]]},
+ {n:"Lab Store",place:"Gund Hall, Harvard GSD",x:1340,y:360,
+  blurb:"Polymaker PLA, white only, bought by the pallet. Whatever the store has no room to stock comes from Blick or Amazon.",
+  steep:{S:"White is the house color of the architectural model.",T:"One material, one color, standard across 60 printers.",En:"Every spool sold here is later weighed on its way out of the building.",Ec:"The cheapest choice for a student is the one already on the shelf.",P:"Choice architecture: the store decides what normal filament is."},
+  f:[["white only, by the pallet","how the Lab Store buys filament","told",["i1"]],
+     ["60","printers in the Fab Lab","told",["i1"]]]},
+ {n:"Printer",place:"Fab Lab, 60 printers",x:1110,y:360,
+  blurb:"The filament is melted and laid down in layers. Part of it becomes the model. The rest becomes purge, supports and failed prints.",
+  steep:{S:"Students printing against review deadlines. TAs keeping machines alive.",T:"Fused filament fabrication. Every nozzle clear pushes out a purge.",En:"About 6 kWh of electricity per kg printed, from a study of a busy open shop.",Ec:"A failed print costs a student a few dollars. It costs the building a hauling stream.",P:"We found no rule that limits reprints. Zero Waste governs what leaves, not what is made."},
+  f:[["two filaments","Polymaker from the Lab Store, and Bambu PLA Basic","told",["i1","i6"]],
+     ["35%","scrap at the printer in our draft balance: 20% supports and purge, 15% failed prints","estimate",["i5"]],
+     ["34%","of plastic wasted in a heavily used open shop (ABS printers)","published",["s17"]],
+     ["10 to 40%","PLA waste by weight reported for academic settings","published",["s18"]],
+     ["21.5 MJ/kg","printing energy in the same open-shop study, about 6 kWh","published",["s17"]]]},
+ {n:"Model",place:"Studio desk, review, shelf",x:880,y:360,
+  blurb:"The printed model does its work for the length of a review. Then it waits on a desk until the end of term.",
+  steep:{S:"The model is how a student is seen. Its afterlife is nobody's job.",T:"Without industrial composting, PLA takes decades or longer to break down.",En:"A stock, not a flow: material builds up in studios all year.",Ec:"Value peaks at the review and falls to nothing after it.",P:"End-of-year clear-out rules set the date a model becomes waste."},
+  f:[["quiet in summer, peaking in May","the rhythm of what leaves the building","told",["i1"]],
+     ["decades or longer","for PLA to break down outside industrial conditions","published",["s16"]]]},
+ {n:"Filament bin",place:"Fab Lab and studio trays",x:650,y:360,
+  blurb:"Purge, supports and failed prints, week by week. In May the models follow. Filament is one of the streams GSD keeps separate.",
+  steep:{S:"Sorting is done by makers at the moment of least attention.",T:"A dedicated bin keeps the stream clean enough to hand on.",En:"Roughly one or two 40 lb bags a week.",Ec:"Clean single-polymer scrap is the only kind a recycler wants.",P:"GSD Zero Waste defines the streams."},
+  f:[["1 to 2 bags of 40 lb","filament scrap a week","told",["i1"]]]},
+ {n:"Weigh-out",place:"Zero Waste, on the way out of Gund",x:420,y:360,
+  blurb:"Every stream leaving the building is weighed and categorized. The data exists. The people who made the waste never see it.",
+  steep:{S:"Fab Lab staff, Building Services and the Zero Waste team hold the numbers.",T:"A scale and a dashboard.",En:"1,196 lb of filament in 6,452 lb leaving the Fab Lab. About 540 spools' worth.",Ec:"Hauling and labor costs sit with the school, not the maker.",P:"Information that is easy to avoid changes nothing (Sunstein)."},
+  f:[["1,196 lb","3D printing filament, about 542 kg","measured",["i2"]],
+     ["6,452 lb","total leaving the Fab Lab: wood 2,652, dust 1,290, foam 349, other 965","measured",["i2"]],
+     ["year unconfirmed","our notes say 2025, the interview says so far in 2026","unverified",["i1","i2"]]]},
+ {n:"Haul-out",place:"Two weeks before commencement",x:420,y:590,
+  blurb:"The worst of it comes after most students have flown home. Staff, Building Services and ten to twelve TAs sort, weigh and haul.",
+  steep:{S:"The care that keeps the building running is done by people the makers never meet.",T:"Carts, scales and dumpsters.",En:"A year of stock leaves in one pulse.",Ec:"Paid labor absorbs a cost the makers never see.",P:"Commencement sets the deadline."},
+  f:[["10 to 12 TAs","plus staff and Building Services","told",["i1"]]]},
+ {n:"Exit",place:"Off campus",x:650,y:590,
+  blurb:"Today the filament is melted into asphalt. It used to become new filament, then sheets for furniture. Both recyclers closed. Compost, the loop on the label, is not the route it takes.",
+  steep:{S:"A processor we have not yet been able to name.",T:"Downcycling: plastic melted into asphalt.",En:"Reviews of plastic in asphalt flag emissions in production and microplastics from wear.",Ec:"Two recyclers in a row could not survive on this stream.",P:"No rule requires the claim on the label to match the exit."},
+  f:[["asphalt","where GSD filament goes today","told",["i1"]],
+     ["2 closed","earlier recyclers: filament to filament, then sheets for furniture","told",["i1"]],
+     ["emissions, microplastics","risks reviews raise for waste plastic in asphalt in general","published",["s21"]],
+     ["RePLAy 3D","named on our draft diagram as a recycler. Its link to GSD is not confirmed.","unverified",["i5","s24"]]]}
+];
+
+var EXTRA={
+ bambu:{n:"Second spool: Bambu PLA Basic",place:"Bambu Lab. A second source feeding the same printers",blurb:"The Fab Lab also prints with Bambu PLA Basic. It arrives with a different story on its label: a reusable plastic spool, an RFID tag the printer reads by itself, and the single word 'biodegradable'. We have traced it far less than the Polymaker spool. Once printed, it joins the same bin, the same weigh-out and the same exit.",f:[["also in use","alongside the Lab Store's Polymaker filament. Share and purchasing route unknown, so the thread is drawn thin.","told",["i6"]],["'Biodegradable'","listed as a product feature, with no conditions attached","claimed",["s28"]],["reusable spool + RFID","an ABS spool carrying a tag that sets the printer's parameters","published",["s29"]],["at least 20%","less plastic waste from the reusable spool, by the seller's account","claimed",["s31"]],["resin origin unknown","Bambu names TotalEnergies Corbion among suppliers for its newer PLA Pure. Nothing is published for PLA Basic.","unverified",["s30"]],["place of manufacture","not confirmed by us. The box should say.","unverified",[]]]},
+ changshu:{n:"Changshu",place:"Polymaker headquarters, Jiangsu, China",blurb:"Headquarters, R&D and most production. Most Polymaker products sold in the US are still imported from here. The carton in Gund suggests this spool was not.",f:[["HQ, R&D, production","Changshu, China","published",["s1"]],["a large share imported","of what Polymaker sells in the US","published",["s2"]]]},
+ tree:{n:"One tree per spool",place:"One Tree Planted, a claim attached to the label",blurb:"Polymaker pledges a tree for every PolyTerra spool sold, near the place of purchase. This is an information loop, not a material one: nothing from the spool returns to the tree.",f:[["22 kg a year","CO2 a mature tree absorbs, set against 4 kg to make and ship a spool","claimed",["s6"]],["about $1","what the partner charity plants a tree for","published",["s26"]]]},
+ gulf:{n:"Gulf hypoxic zone",place:"A leak, not a loop",blurb:"Fertilizer and manure applied to corn and soybean fields are a major source of the nitrogen in Iowa's waterways. It travels down the Mississippi and feeds a low-oxygen zone in the Gulf. This is the oceanic scale of a studio model.",f:[["4,402 sq mi","measured in 2025","published",["s19"]],["93%","of nitrogen in Iowa waterways comes from non-point sources","published",["s20"]]]},
+ asphalt:{n:"Asphalt",place:"Where the thread ends today",blurb:"The straight line. Filament from the Fab Lab is melted into asphalt. It is a single use after a single use, and the material's plant origin makes no difference to it.",f:[["today's route","for GSD filament","told",["i1"]],["processor and location","not yet known to us","unverified",[]]]},
+ rec:{n:"Recyclers (closed)",place:"A loop that existed and failed",blurb:"Filament used to go back into new filament, and later into sheets for furniture. Both businesses closed. Choose this exit below to see the loop that would return material to the Lab Store. The market for clean PLA scrap was too thin to hold it open.",f:[["2 closed","recyclers that once took GSD filament","told",["i1"]],["yield unknown","how much scrap would come back as usable filament","unverified",[]]]},
+ comp:{n:"The loop on the label",place:"Compost, soil, corn",blurb:"The dashed circle is the story the material tells about itself: made from plants, back to plants. PLA does break down in industrial composting at 55 to 60 °C. GSD filament does not go there. Choose this exit below to see what the label implies.",f:[["over 90% in 12 weeks","disintegration of 3D-printed PLA under industrial composting","published",["s15"]],["not the route","GSD filament is melted into asphalt","told",["i1"]]]},
+ brick:{n:"Our bricks",place:"The Shape of Waste: a branch, not a closed loop",blurb:"We cast filament purge into bricks with clay and Rockite. In our tests the PLA almost disappears into the mix, so its share has to rise before it reads. The binder is new material and Rockite sets permanently. We draw this as a branch because that is what it is.",f:[["2 : 1 : 1.5","clay, Rockite, water, plus the waste","measured",["i4"]],["PLA nearly invisible","in the first casts","measured",["i4"]]]},
+ bench:{n:"The bench",place:"Outside Gund Hall, maintained for two weeks",blurb:"Bricks fill a seat in proportion to the weigh-out, so the dashboard becomes something you sit on. The regenerative claim is about feedback: the makers meet their own waste. Whether the bricks can be broken down and recast by the next class is still a hypothesis.",f:[["feedback, not material","the claim we can defend today","proposed",["i4"]],["re-wet and recast","end of life, still to test","proposed",["i4"]]]}
+};
+
+var LOOPS=[
+ {id:"R1",name:"The green licence",c:"#f2c14e",a:[1110,130],b:[1110,360],q:[1215,245],lab:[1146,238],ev:"estimate",
+  text:"A reinforcing loop we suspect but have not measured. The label says bioplastic, compost-tested, a tree planted. That lowers the felt cost of printing. Lower felt cost means more prints and more reprints, and so more spools sold.",dash:""},
+ {id:"B0",name:"The missing feedback",c:"#ff5a4d",a:[420,360],b:[1110,360],q:[765,175],lab:[765,262],ev:"told",
+  text:"The balancing loop that should exist and does not. The building weighs every stream, but the numbers never travel back to the people printing. A system that cannot see its own waste cannot correct for it.",dash:"3 9",broken:true},
+ {id:"R2",name:"The deadline pulse",c:"#ff7a6b",a:[880,360],b:[1110,360],q:[995,300],lab:[995,322],ev:"estimate",
+  text:"Reviews set the tempo. As a deadline nears, prints are rushed, failures rise and models are printed again. Play the academic year to watch the pulse travel down the thread and pile up in May.",dash:""},
+ {id:"P1",name:"Our loop, to test",c:"#d2694a",a:[1100,520],b:[1110,360],q:[1190,440],lab:[1196,452],ev:"proposed",
+  text:"The loop our project proposes. Makers see, and sit on, what they produced. Does that change how they make? We do not know yet. The two weeks of maintenance and the interviews are how we find out.",dash:"7 5"}
+];
+
+var MONTHS=["Sep","Oct","Nov","Dec","Jan","Feb","Mar","Apr","May","Jun","Jul","Aug"];
+var ACT=[.5,.75,.9,1,.3,.6,.8,1,.85,.12,.08,.15]; /* estimated from 'quiet in summer, peaking in May' */
+
+/* ---------------- STATE ---------------- */
+var S={p:0,m:0,e:0,g:0,dim:null,loops:true,label:false,month:2,playing:false,tMonth:2,scrap:.35,route:"asph",brick:0,scale:"spool"};
+
+/* ---------------- SVG BUILD ---------------- */
+var svg=el("svg",{viewBox:"0 0 1600 760",preserveAspectRatio:"xMidYMid meet",role:"img","aria-label":"Systems map of one spool of PLA filament, from corn field to asphalt"});
+$("stage").appendChild(svg);
+var gGhost=el("g",{class:"fade",opacity:0},svg);
+var gExit=el("g",{class:"fade",opacity:0},svg);
+var gLoops=el("g",{class:"fade",opacity:0},svg);
+var gSpool=el("g",{},svg);
+var gThread=el("g",{},svg);
+var gStr=el("g",{},svg);
+var gPart=el("g",{},svg);
+var gSt=el("g",{},svg);
+
+var MAIN_D="M240,130 L1420,130 Q1500,130 1500,210 L1500,280 Q1500,360 1420,360 L300,360 Q220,360 220,440 L220,510 Q220,590 300,590 L650,590";
+var D={
+ bambu:"M1392,290 C1392,338 1240,316 1130,352",
+ asph:"M650,590 L1010,590",
+ brick:"M650,590 C740,590 760,520 880,520 L1100,520",
+ rec:"M650,590 C740,590 760,660 880,660 L900,660",
+ recloop:"M900,660 L1520,660 Q1560,660 1560,620 L1560,420 Q1560,372 1500,366 L1362,361",
+ comp:"M650,590 L650,716 Q650,738 628,738 L52,738 Q30,738 30,716 L30,42 Q30,20 52,20 L398,20 Q420,20 420,42 L420,112"
+};
+
+/* ghost layer: compost loop, off-thread nodes */
+var pComp=el("path",{d:D.comp,fill:"none",stroke:"#857f73","stroke-width":2,"stroke-dasharray":"2 7","stroke-linecap":"round"},gGhost);
+function tx(parent,x,y,str,a){a=a||{};a.x=x;a.y=y;var t=el("text",a,parent);t.textContent=str;return t;}
+tx(gGhost,60,740-14,"THE LOOP ON THE LABEL: compost, soil, corn",{ "font-size":11,"letter-spacing":"1.2",fill:"#857f73",class:"halo"});
+function ghostNode(key,x,y,label,sub,anchor,lx,ly){
+  var g=el("g",{class:"st",tabindex:0,role:"button","aria-label":label},gGhost);
+  el("circle",{cx:x,cy:y,r:9,fill:"#121211",stroke:"#857f73","stroke-width":2,"stroke-dasharray":"3 3",class:"n"},g);
+  tx(g,lx,ly,label,{"font-size":13,"font-weight":600,"text-anchor":anchor||"start",class:"halo"});
+  if(sub)tx(g,lx,ly+15,sub,{"font-size":11,fill:"#a09a8d","text-anchor":anchor||"start",class:"halo"});
+  g.addEventListener("click",function(){openExtra(key);});
+  g.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openExtra(key);}});
+  return g;
+}
+el("path",{d:"M880,112 L880,62",stroke:"#857f73","stroke-width":1.5,"stroke-dasharray":"2 5",fill:"none"},gGhost);
+ghostNode("changshu",880,52,"Changshu, China","HQ and most production",null,896,50);
+el("path",{d:"M1110,112 L1110,62",stroke:"#857f73","stroke-width":1.5,"stroke-dasharray":"2 5",fill:"none"},gGhost);
+ghostNode("tree",1110,52,"One tree per spool","claimed offset",null,1126,50);
+el("path",{d:"M406,144 C350,190 320,215 302,246",stroke:"#6fd08c","stroke-width":1.5,"stroke-dasharray":"2 5",fill:"none"},gGhost);
+ghostNode("gulf",298,256,"Gulf hypoxic zone","nitrogen leak, 4,402 sq mi","middle",298,284);
+var compHit=el("path",{d:D.comp,fill:"none",stroke:"transparent","stroke-width":16,style:"cursor:pointer"},gGhost);
+compHit.addEventListener("click",function(){openExtra("comp");});
+
+/* exits */
+var pAsph=el("path",{d:D.asph,fill:"none",stroke:"#f6f2e8","stroke-width":5,"stroke-linecap":"round"},gExit);
+var pBrick=el("path",{d:D.brick,fill:"none",stroke:"#d2694a","stroke-width":3,"stroke-linecap":"round","stroke-dasharray":"8 5"},gExit);
+el("path",{d:"M1100,520 L1290,520",fill:"none",stroke:"#d2694a","stroke-width":1.5,"stroke-dasharray":"2 6"},gExit);
+var pRec=el("path",{d:D.rec,fill:"none",stroke:"#857f73","stroke-width":3,"stroke-linecap":"round","stroke-dasharray":"2 7"},gExit);
+var pRecLoop=el("path",{d:D.recloop,fill:"none",stroke:"#857f73","stroke-width":2,"stroke-linecap":"round","stroke-dasharray":"2 7",opacity:.35,class:"fade"},gExit);
+function exitNode(key,x,y,label,sub,color,solid,lx,ly,anchor){
+  var g=el("g",{class:"st",tabindex:0,role:"button","aria-label":label},gExit);
+  el("circle",{cx:x,cy:y,r:11,fill:solid?color:"#121211",stroke:color,"stroke-width":2.5,class:"n"},g);
+  tx(g,lx,ly,label,{"font-size":14,"font-weight":600,"text-anchor":anchor||"start",class:"halo"});
+  tx(g,lx,ly+15,sub,{"font-size":11.5,fill:"#a09a8d","text-anchor":anchor||"start",class:"halo"});
+  g.addEventListener("click",function(){openExtra(key);});
+  g.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openExtra(key);}});
+}
+exitNode("asphalt",1010,590,"Asphalt","today, told in interview","#f6f2e8",true,1030,588);
+exitNode("rec",900,660,"Recyclers","both closed","#857f73",false,920,658);
+exitNode("brick",880,520,"Our bricks","clay, Rockite, PLA purge","#d2694a",true,880,498,"middle");
+exitNode("bench",1100,520,"The bench","outside Gund","#d2694a",false,1100,498,"middle");
+tx(gExit,1298,524,"re-wet, recast, next class?",{"font-size":11.5,fill:"#d2694a",class:"halo"});
+
+/* loops */
+LOOPS.forEach(function(L,i){
+  var g=el("g",{class:"st",tabindex:0,role:"button","aria-label":"Feedback: "+L.name},gLoops);
+  var d="M"+L.a[0]+","+L.a[1]+" Q"+L.q[0]+","+L.q[1]+" "+L.b[0]+","+L.b[1];
+  el("path",{d:d,fill:"none",stroke:"transparent","stroke-width":16},g);
+  var a={d:d,fill:"none",stroke:L.c,"stroke-width":2,"stroke-linecap":"round",opacity:.9};
+  if(L.dash)a["stroke-dasharray"]=L.dash;
+  var p=el("path",a,g);
+  if(!L.broken&&!reduceMotion){var an=el("animate",{attributeName:"stroke-dashoffset",from:"24",to:"0",dur:"1.6s",repeatCount:"indefinite"},p);if(!L.dash)p.setAttribute("stroke-dasharray","14 10");}
+  /* arrow head at b */
+  var ang=Math.atan2(L.b[1]-L.q[1],L.b[0]-L.q[0]),bx=L.b[0]-Math.cos(ang)*20,by=L.b[1]-Math.sin(ang)*20;
+  el("path",{d:"M"+(bx-Math.cos(ang-0.45)*11)+","+(by-Math.sin(ang-0.45)*11)+" L"+bx+","+by+" L"+(bx-Math.cos(ang+0.45)*11)+","+(by-Math.sin(ang+0.45)*11),fill:"none",stroke:L.c,"stroke-width":2,"stroke-linecap":"round"},g);
+  var w=L.name.length*6.6+44;
+  el("rect",{x:L.lab[0]-w/2,y:L.lab[1]-13,width:w,height:20,rx:10,fill:"#121211",stroke:L.c,"stroke-width":1},g);
+  tx(g,L.lab[0],L.lab[1]+1,(L.broken?"✕  ":L.id+"  ")+L.name,{"font-size":11.5,"text-anchor":"middle",fill:L.c,"font-weight":600});
+  g.addEventListener("click",function(){openLoop(i);});
+  g.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openLoop(i);}});
+});
+
+/* spool */
+el("circle",{cx:150,cy:130,r:92,fill:"none",stroke:"#b08a5a","stroke-width":3,opacity:.85},gSpool);
+el("circle",{cx:150,cy:130,r:92,fill:"#b08a5a",opacity:.07},gSpool);
+var spiral=el("path",{fill:"none",stroke:"#f6f2e8","stroke-width":2.6,"stroke-linecap":"round"},gSpool);
+el("circle",{cx:150,cy:130,r:24,fill:"#121211",stroke:"#b08a5a","stroke-width":3},gSpool);
+var lead=el("path",{fill:"none",stroke:"#f6f2e8","stroke-width":5,"stroke-linecap":"round"},gSpool);
+tx(gSpool,150,250,"PM70822",{"font-size":12,"text-anchor":"middle","font-family":"ui-monospace,Menlo,monospace",fill:"#b08a5a",class:"halo"});
+tx(gSpool,150,266,"1 kg, 1.75 mm, white",{"font-size":11,"text-anchor":"middle",fill:"#a09a8d",class:"halo"});
+
+/* main thread */
+el("path",{d:MAIN_D,fill:"none",stroke:"#2a2824","stroke-width":1,"stroke-dasharray":"1 6"},gThread);
+var casing=el("path",{d:MAIN_D,fill:"none",stroke:"#121211","stroke-width":11,"stroke-linecap":"butt"},gThread);
+var main=el("path",{d:MAIN_D,fill:"none",stroke:"#f6f2e8","stroke-width":5,"stroke-linecap":"butt"},gThread);
+
+/* sampling */
+function sample(pathEl,step){var L=pathEl.getTotalLength(),n=Math.ceil(L/step),a=new Float32Array((n+1)*2);for(var i=0;i<=n;i++){var pt=pathEl.getPointAtLength(Math.min(L,i*step));a[i*2]=pt.x;a[i*2+1]=pt.y;}return{a:a,n:n,L:L,step:step};}
+function at(sm,s){var f=Math.max(0,Math.min(sm.n,s/sm.step)),i=Math.min(sm.n-1,Math.floor(f)),t=f-i;return[sm.a[i*2]+(sm.a[i*2+2]-sm.a[i*2])*t,sm.a[i*2+1]+(sm.a[i*2+3]-sm.a[i*2+1])*t];}
+var SM={main:sample(main,4)};
+["asph","brick","rec","recloop","comp","bambu"].forEach(function(k){var tmp=el("path",{d:D[k],fill:"none",stroke:"none"},svg);SM[k]=sample(tmp,4);svg.removeChild(tmp);});
+var Lm=SM.main.L;
+main.setAttribute("stroke-dasharray","0 "+(Lm+10));casing.setAttribute("stroke-dasharray","0 "+(Lm+10));
+ST.forEach(function(s){var best=0,bd=1e9;for(var i=0;i<=SM.main.n;i++){var dx=SM.main.a[i*2]-s.x,dy=SM.main.a[i*2+1]-s.y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=i;}}s.s=best*SM.main.step;});
+
+/* strands */
+var strands=DIMS.map(function(d){return el("path",{class:"strand",stroke:d.c},gStr);});
+var phase=0;
+function drawStrands(){
+  var sm=SM.main,upto=Math.floor(S.m*sm.n);
+  for(var k=0;k<5;k++){
+    if(upto<2){strands[k].setAttribute("d","");continue;}
+    var iso=S.dim===DIMS[k].k,parts=[],A=iso?0:6.5,off=iso?13:0;
+    for(var i=0;i<=upto;i+=2){
+      var i0=Math.max(0,i-1),i1=Math.min(sm.n,i+1);
+      var dx=sm.a[i1*2]-sm.a[i0*2],dy=sm.a[i1*2+1]-sm.a[i0*2+1],len=Math.sqrt(dx*dx+dy*dy)||1;
+      var o=off+A*Math.sin(i*sm.step/11+k*1.2566+phase);
+      parts.push((i?"L":"M")+(sm.a[i*2]-dy/len*o).toFixed(1)+","+(sm.a[i*2+1]+dx/len*o).toFixed(1));
+    }
+    strands[k].setAttribute("d",parts.join(""));
+    strands[k].setAttribute("opacity",S.dim?(iso?1:.16):.85);
+    strands[k].setAttribute("stroke-width",iso?3:1.5);
+  }
+}
+
+/* second spool */
+var gBambu=el("g",{class:"st fade",tabindex:0,role:"button","aria-label":"Second spool: Bambu PLA Basic",opacity:0},gSt);
+el("path",{d:D.bambu,fill:"none",stroke:"#121211","stroke-width":7},gBambu);
+el("path",{d:D.bambu,fill:"none",stroke:"#f6f2e8","stroke-width":2.5,"stroke-linecap":"round",opacity:.85},gBambu);
+el("circle",{cx:1392,cy:256,r:34,fill:"#1b1a18",stroke:"#a09a8d","stroke-width":2.5,class:"n"},gBambu);
+(function(){var d=[];for(var th=0;th<=10*Math.PI;th+=0.25){var r=11+th/(2*Math.PI)*3.8;d.push((d.length?"L":"M")+(1392+r*Math.cos(th)).toFixed(1)+","+(256+r*Math.sin(th)).toFixed(1));}el("path",{d:d.join(""),fill:"none",stroke:"#f6f2e8","stroke-width":1.6,opacity:.9},gBambu);})();
+el("circle",{cx:1392,cy:256,r:9,fill:"#121211",stroke:"#a09a8d","stroke-width":2},gBambu);
+tx(gBambu,1350,252,"Bambu PLA Basic",{"font-size":13,"font-weight":600,"text-anchor":"end",class:"halo"});
+tx(gBambu,1350,267,"second spool, share unknown",{"font-size":11,fill:"#a09a8d","text-anchor":"end",class:"halo"});
+gBambu.addEventListener("click",function(){openExtra("bambu");});
+gBambu.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openExtra("bambu");}});
+
+/* stations */
+function wrap(str,max){var w=str.split(" "),lines=[],cur="";w.forEach(function(x){if((cur+" "+x).trim().length>max){lines.push(cur);cur=x;}else cur=(cur+" "+x).trim();});if(cur)lines.push(cur);return lines;}
+ST.forEach(function(s,i){
+  var g=el("g",{class:"st",tabindex:0,role:"button","aria-label":"Station "+(i+1)+": "+s.n,opacity:0},gSt);
+  el("circle",{cx:s.x,cy:s.y,r:26,fill:"transparent"},g);
+  el("circle",{cx:s.x,cy:s.y,r:15,fill:"#f6f2e8",stroke:"#121211","stroke-width":3,class:"n"},g);
+  tx(g,s.x,s.y+4.5,String(i+1),{"font-size":13,"text-anchor":"middle","font-weight":700,fill:"#121211","font-family":"ui-monospace,Menlo,monospace"}).style.fill="#121211";
+  tx(g,s.x,s.y+38,s.n,{"font-size":15.5,"font-weight":600,"text-anchor":"middle",class:"halo"});
+  s.placeEl=tx(g,s.x,s.y+54,s.place,{"font-size":11.5,fill:"#a09a8d","text-anchor":"middle",class:"halo"});
+  s.noteEl=el("text",{x:s.x,y:s.y+56,"font-size":12,"text-anchor":"middle",class:"halo"},g);
+  s.g=g;
+  g.addEventListener("click",function(){openStation(i);});
+  g.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openStation(i);}});
+});
+function drawNotes(){
+  ST.forEach(function(s){
+    while(s.noteEl.firstChild)s.noteEl.removeChild(s.noteEl.firstChild);
+    if(!S.dim){s.placeEl.setAttribute("opacity",1);return;}
+    s.placeEl.setAttribute("opacity",0);
+    var c=DIMS.filter(function(d){return d.k===S.dim;})[0].c;
+    wrap(s.steep[S.dim],30).slice(0,5).forEach(function(line,j){var t=el("tspan",{x:s.x,dy:j?14:0},s.noteEl);t.textContent=line;});
+    s.noteEl.style.fill=c;
+  });
+}
+
+/* particles */
+var POOL=320,parts=[],dots=[];
+for(var i=0;i<POOL;i++){dots.push(el("circle",{r:3,cx:-20,cy:-20,fill:"#f6f2e8"},gPart));parts.push({on:false});}
+var spawnAcc=0,holdCount=0;
+function spawn(){for(var i=0;i<POOL;i++){if(!parts[i].on){var p=parts[i];p.on=true;p.seg=(Math.random()<0.14&&S.m*Lm>=sPrinter)?"bambu":"main";p.s=0;p.fate=null;p.hold=false;p.passed=false;p.jx=(Math.random()-.5)*5;p.jy=(Math.random()-.5)*5;return;}}}
+var sPrinter=ST[6].s,sModel=ST[7].s;
+function stepParticles(dt){
+  var v=reduceMotion?0:150;
+  if(!reduceMotion){spawnAcc+=dt*8*ACT[S.month];while(spawnAcc>1){spawnAcc-=1;spawn();}}
+  var may=S.month===8;
+  for(var i=0;i<POOL;i++){
+    var p=parts[i],d=dots[i];
+    if(!p.on){d.setAttribute("cx",-20);continue;}
+    if(p.hold){
+      var rel=false;
+      if(S.playing){rel=Math.random()<(may?2.2:0.015)*dt;}else{p.t-=dt;rel=p.t<=0||may;}
+      if(rel){p.hold=false;holdCount=Math.max(0,holdCount-1);}
+    }else{
+      p.s+=v*dt;
+      if(p.seg==="main"){
+        if(!p.fate&&p.s>=sPrinter){p.fate=Math.random()<S.scrap?"scrap":"model";}
+        if(p.fate==="model"&&!p.passed&&p.s>=sModel){p.passed=true;p.hold=true;p.s=sModel;p.t=4+Math.random()*5;p.k=holdCount++;}
+        if(p.s>=Lm){p.s=0;p.seg=Math.random()<S.brick?"brick":S.route;}
+      }else if(p.s>=SM[p.seg].L){
+        if(p.seg==="bambu"){p.seg="main";p.s=sPrinter;}
+        else if(p.seg==="rec"){p.seg="recloop";p.s=0;}else{p.on=false;d.setAttribute("cx",-20);continue;}
+      }
+    }
+    var vis=p.seg==="main"?(p.s<=S.m*Lm):p.seg==="bambu"?(S.m*Lm>=sPrinter):(S.e>.5);
+    if(!vis){d.setAttribute("cx",-20);continue;}
+    var xy=at(SM[p.seg],p.s),x=xy[0]+p.jx,y=xy[1]+p.jy;
+    if(p.hold){var k=p.k%40;x=ST[7].x+((k%10)-4.5)*6.5;y=ST[7].y-26-Math.floor(k/10)*6.5;}
+    d.setAttribute("cx",x.toFixed(1));d.setAttribute("cy",y.toFixed(1));
+    d.setAttribute("fill",p.seg==="brick"?"#d2694a":p.seg==="comp"?"#6fd08c":p.fate==="scrap"?"#ff9d5c":"#f6f2e8");
+  }
+}
+
+/* ---------------- REVEAL / SCROLL ---------------- */
+var CAPS=[[0,"One spool. Polymaker PLA, white, 1 kg, SKU PM70822: the filament the GSD Lab Store sells by the pallet. Scroll to pull the thread and see what it is made of."]];
+var caps=["It starts as field corn around Blair, Nebraska. Only the starch becomes plastic.",
+ "NatureWorks ferments that starch into lactic acid and polymerizes it into PLA pellets.",
+ "Polymaker compounds the pellets with minerals and draws them into filament. Our carton says Made in USA.",
+ "On the spool the material acquires its story: bioplastic, compost-tested, one tree planted per spool.",
+ "About 3,900 km later, by our estimate, it reaches Gund Hall.",
+ "The Lab Store stocks one filament in one color, by the pallet.",
+ "Sixty printers turn it into models. And into purge, supports and failed prints. A second spool, Bambu PLA Basic, joins here.",
+ "The model matters for the length of a review. Then it waits on a desk.",
+ "Scrap goes into the filament bin every week. The models follow in May.",
+ "Everything is weighed on the way out: 1,196 lb of filament. The building knows. The makers do not.",
+ "The hauling falls on staff and TAs, in the two weeks before commencement.",
+ "Then it leaves. The straight white line is what happens today: it is melted into asphalt."];
+ST.forEach(function(s,i){CAPS.push([0.72*s.s/Lm+0.004,caps[i]]);});
+CAPS.push([0.76,"The other exits: two recyclers that closed, and our branch, bricks cast from the scrap for a bench outside Gund."]);
+CAPS.push([0.84,"The dashed circle is the loop on the label: compost, soil, corn. Nothing from this building travels it."]);
+CAPS.push([0.92,"Now the feedbacks. Pull one strand out with the buttons above, click any station for evidence, and change the system below."]);
+
+function clamp(x){return x<0?0:x>1?1:x;}
+function applyReveal(){
+  var p=S.p;S.m=clamp(p/0.72);S.e=clamp((p-0.72)/0.07);S.g=clamp((p-0.81)/0.07);
+  var vis=S.m*Lm;
+  main.setAttribute("stroke-dasharray",vis.toFixed(1)+" "+(Lm+10));
+  casing.setAttribute("stroke-dasharray",vis.toFixed(1)+" "+(Lm+10));
+  /* spool */
+  var turns=13*(1-S.m),T=turns*2*Math.PI,pitch=4.9,d=[];
+  for(var th=-T;th<=0.001;th+=0.22){var r=27+(th+T)/(2*Math.PI)*pitch;d.push((d.length?"L":"M")+(150+r*Math.cos(th)).toFixed(1)+","+(130+r*Math.sin(th)).toFixed(1));}
+  var rEnd=27+turns*pitch;d.push("L"+(150+rEnd)+",130");
+  spiral.setAttribute("d",d.join(""));
+  lead.setAttribute("d",S.m>0?"M"+(150+rEnd)+",130 L240,130":"");
+  ST.forEach(function(s){s.g.setAttribute("opacity",vis>=s.s-6?1:0);s.g.style.pointerEvents=vis>=s.s-6?"auto":"none";});
+  var bv=vis>=ST[6].s-6;gBambu.setAttribute("opacity",bv?1:0);gBambu.style.pointerEvents=bv?"auto":"none";
+  gExit.setAttribute("opacity",S.e);gExit.style.pointerEvents=S.e>.5?"auto":"none";
+  gGhost.setAttribute("opacity",S.g*(S.label?1:.8));gGhost.style.pointerEvents=S.g>.5?"auto":"none";
+  gLoops.setAttribute("opacity",(S.loops&&p>0.9)?1:0);gLoops.style.pointerEvents=(S.loops&&p>0.9)?"auto":"none";
+  var idx=0;for(var i=0;i<CAPS.length;i++){if(p>=CAPS[i][0])idx=i;}
+  $("cap").textContent=CAPS[idx][1];$("stepN").textContent=(idx+1)+" / "+CAPS.length;
+  document.querySelector("#prog i").style.width=(p*100).toFixed(1)+"%";
+  drawStrands();
+}
+function onScroll(){var max=document.documentElement.scrollHeight-window.innerHeight;S.p=max>0?clamp(window.scrollY/max):1;applyReveal();}
+window.addEventListener("scroll",onScroll,{passive:true});window.addEventListener("resize",onScroll);
+$("bAll").addEventListener("click",function(){window.scrollTo({top:document.documentElement.scrollHeight,behavior:reduceMotion?"auto":"smooth"});});
+$("bTop").addEventListener("click",function(){window.scrollTo({top:0,behavior:reduceMotion?"auto":"smooth"});});
+
+/* ---------------- CHIPS ---------------- */
+var chipBox=$("chips");
+DIMS.forEach(function(d){
+  var b=document.createElement("button");b.className="chip";b.setAttribute("aria-pressed","false");b.innerHTML='<i style="background:'+d.c+'"></i>'+d.name;
+  b.addEventListener("click",function(){S.dim=S.dim===d.k?null:d.k;[].forEach.call(chipBox.querySelectorAll("[data-dim]"),function(x){x.setAttribute("aria-pressed",x.dataset.dim===S.dim?"true":"false");});drawNotes();drawStrands();});
+  b.dataset.dim=d.k;chipBox.appendChild(b);
+});
+function toggleChip(label,key,fn){var b=document.createElement("button");b.className="chip";b.textContent=label;b.setAttribute("aria-pressed",S[key]?"true":"false");b.addEventListener("click",function(){S[key]=!S[key];b.setAttribute("aria-pressed",S[key]?"true":"false");fn();});chipBox.appendChild(b);}
+toggleChip("Feedback loops","loops",applyReveal);
+toggleChip("Loop on the label","label",function(){pComp.setAttribute("stroke",S.label?"#6fd08c":"#857f73");pComp.setAttribute("stroke-width",S.label?3.5:2);applyReveal();if(S.label)openExtra("comp");});
+
+/* ---------------- CONTROLS ---------------- */
+function seg(box,opts,key,fn){opts.forEach(function(o){var b=document.createElement("button");b.textContent=o[1];b.setAttribute("aria-pressed",S[key]===o[0]?"true":"false");b.addEventListener("click",function(){S[key]=o[0];[].forEach.call(box.children,function(c,j){c.setAttribute("aria-pressed",opts[j][0]===o[0]?"true":"false");});fn();});box.appendChild(b);});}
+seg($("segRoute"),[["asph","Asphalt (today)"],["rec","Recycler (closed)"],["comp","Compost (label)"]],"route",function(){
+  pRecLoop.setAttribute("opacity",S.route==="rec"?1:.35);
+  pComp.setAttribute("stroke",S.route==="comp"||S.label?"#6fd08c":"#857f73");
+  pAsph.setAttribute("opacity",S.route==="asph"?1:.3);ledger();});
+seg($("segScale"),[["spool","One spool"],["gsd","GSD year"]],"scale",ledger);
+$("iMonth").addEventListener("input",function(){S.month=+this.value;S.tMonth=S.month;hud();});
+$("iScrap").addEventListener("input",function(){S.scrap=this.value/100;hud();ledger();});
+$("iBrick").addEventListener("input",function(){S.brick=this.value/100;hud();ledger();});
+$("bPlay").addEventListener("click",function(){S.playing=!S.playing;this.textContent=S.playing?"Pause":"Play year";});
+function hud(){$("oMonth").textContent=MONTHS[S.month]+(S.month===8?" · clear-out":"");$("oScrap").textContent=Math.round(S.scrap*100)+"%";$("oBrick").textContent=Math.round(S.brick*100)+"%";$("iMonth").value=S.month;}
+function fmt(g,gsd){if(gsd){var kg=g*542/1000;return kg>=1000?(kg/1000).toFixed(1)+" t":Math.round(kg)+" kg";}return Math.round(g)+" g";}
+function ledger(){
+  var G=S.scale==="gsd",scrap=1000*S.scrap,model=1000-scrap,brick=1000*S.brick,out=1000-brick;
+  var routeName={asph:"Melted into asphalt",rec:"Back as filament (if 100% yield)",comp:"Composted (label's claim)"}[S.route];
+  var rows=[
+   ["Corn in",G?"1.4 to 1.5 t":"2.5 to 2.7 kg","unverified"],
+   ["Packaging",fmt(400,G),"measured"],
+   ["Overland freight",G?"3,900 km each":"3,900 km","estimate"],
+   ["Printing energy",G?"about 3,250 kWh":"about 6 kWh","published"],
+   ["Scrap at printer",fmt(scrap,G),"estimate"],
+   ["Model, held to May",fmt(model,G),"estimate"],
+   ["Into our bricks",fmt(brick,G),"proposed"],
+   [routeName,fmt(out,G),S.route==="asph"?"told":"estimate"]];
+  $("ledger").innerHTML=rows.map(function(r){return"<div><span>"+r[0]+' <i class="tag '+r[2]+'" style="font-style:normal">'+r[2].charAt(0).toUpperCase()+"</i></span><b>"+r[1]+"</b></div>";}).join("");
+  $("ledNote").textContent=(G?"GSD year: 1,196 lb of filament weighed out, about 542 kg or 540 spools, assuming everything bought is eventually weighed. ":"Per 1 kg spool. ")+"Letters mark evidence: Measured, Told, Published, Estimate, Unverified, Proposed. "+(S.brick>0?"Every brick also adds new binder: 2 parts clay to 1 part Rockite.":"");
+}
+
+/* ---------------- DRAWER ---------------- */
+function tag(k){return'<span class="tag '+k+'">'+k.toUpperCase()+"</span>";}
+function srcLinks(ids){if(!ids||!ids.length)return"";return'<div class="src">'+ids.map(function(id){var s=SRC[id];return s[1]?'<a href="'+s[1]+'" target="_blank" rel="noopener">'+esc(s[0])+"</a>":esc(s[0]);}).join(" · ")+"</div>";}
+function facts(f){return"<h3>Evidence</h3><ul>"+f.map(function(x){return"<li><b>"+esc(x[0])+"</b> "+esc(x[1])+" "+tag(x[2])+srcLinks(x[3])+"</li>";}).join("")+"</ul>";}
+function show(html){$("dBody").innerHTML=html;$("drawer").classList.add("open");$("drawer").scrollTop=0;}
+function openStation(i){var s=ST[i];show("<h2>"+(i+1)+". "+esc(s.n)+'</h2><div class="place">'+esc(s.place)+"</div><p>"+esc(s.blurb)+"</p><h3>Five strands</h3><ul>"+DIMS.map(function(d){return'<li><span class="d" style="background:'+d.c+'"></span><b>'+d.name+".</b> "+esc(s.steep[d.k])+"</li>";}).join("")+"</ul>"+facts(s.f));}
+function openExtra(k){var s=EXTRA[k];show("<h2>"+esc(s.n)+'</h2><div class="place">'+esc(s.place)+"</div><p>"+esc(s.blurb)+"</p>"+facts(s.f));}
+function openLoop(i){var L=LOOPS[i];show('<h2 style="color:'+L.c+'">'+esc(L.name)+'</h2><div class="place">Feedback '+(L.broken?"that is missing":L.id)+" · "+tag(L.ev)+"</div><p>"+esc(L.text)+"</p>");}
+function openSources(){show("<h2>Sources</h2><div class=\"place\">Team research first, then published sources</div><ul>"+Object.keys(SRC).map(function(id){var s=SRC[id];return"<li>"+(s[1]?'<a href="'+s[1]+'" target="_blank" rel="noopener">'+esc(s[0])+"</a>":esc(s[0]))+"</li>";}).join("")+"</ul>");}
+function openAbout(){show("<h2>How to read this map</h2><div class=\"place\">Proxy Metabolism, A2.3 · Circuits, Circles, and Loops</div>"+
+ "<p>Our proxy is the one filament the GSD Lab Store sells: a 1 kg spool of white Polymaker PLA. We take the spool apart to read the system wound into it. The map is the thread, laid out from corn field to asphalt.</p>"+
+ "<h3>The parts</h3><ul>"+
+ "<li><b>The white thread</b> is the material itself. Dots are matter moving along it. Orange dots are scrap made at the printer. White dots that pile up above station 8 are models waiting for the end of term.</li>"+
+ "<li><b>The five colored strands</b> twisted around it are Society, Technology, Environment, Economics and Politics. Pull one out with the buttons at the top to read that dimension at every station.</li>"+
+ "<li><b>Numbered stations</b> open the evidence behind each step.</li>"+
+ "<li><b>Curved arrows</b> are feedbacks. The red dotted one is a feedback that should exist and does not.</li>"+
+ "<li><b>The dashed circle</b> is the loop the label implies. The straight line is what happens.</li></ul>"+
+ "<h3>Evidence tags</h3><ul>"+
+ "<li>"+tag("measured")+" weighed, counted or read off an object by us or by GSD</li>"+
+ "<li>"+tag("told")+" said to us in our Fab Lab interview</li>"+
+ "<li>"+tag("published")+" from an independent or regulatory source</li>"+
+ "<li>"+tag("claimed")+" a company's statement about its own product</li>"+
+ "<li>"+tag("estimate")+" our own approximation or hypothesis</li>"+
+ "<li>"+tag("unverified")+" we could not confirm it, and say so</li>"+
+ "<li>"+tag("proposed")+" part of our design, not yet tested</li></ul>"+
+ "<h3>What this map does not know yet</h3><ul><li>How much of the filament printed here is Bambu PLA Basic, and where that spool comes from.</li><li>Whether the Polymaker spool is PolyTerra or PolyLite. The carton SKU says PolyTerra.</li><li>Where this batch's resin was made.</li><li>Carbon and energy per kg of resin.</li><li>Who melts the filament into asphalt, and where.</li><li>Monthly weights. The yearly rhythm is drawn from a description, not data.</li></ul>"+
+ "<h3>Team</h3><p>Cassie Chenxi Cai, Jiwon Jung, Sinu Park, Rifaa Tajani. Harvard GSD, fall 2026. Source research and code were developed with Claude (Anthropic) from the team's interview, waste data, casting tests and draft maps.</p>");}
+$("close").addEventListener("click",function(){$("drawer").classList.remove("open");});
+document.addEventListener("keydown",function(ev){if(ev.key==="Escape")$("drawer").classList.remove("open");});
+$("bSrc").addEventListener("click",openSources);$("bAbout").addEventListener("click",openAbout);
+
+/* ---------------- LOOP ---------------- */
+var last=performance.now(),frame=0;
+function tick(now){
+  var dt=Math.min(.05,(now-last)/1000);last=now;frame++;
+  if(S.playing){S.tMonth=(S.tMonth+dt/2.2)%12;var mi=Math.floor(S.tMonth);if(mi!==S.month){S.month=mi;hud();}}
+  stepParticles(dt);
+  if(!reduceMotion&&frame%3===0){phase+=0.09;drawStrands();}
+  requestAnimationFrame(tick);
+}
+hud();ledger();drawNotes();onScroll();
+requestAnimationFrame(tick);
+})();
+</script>
+<noscript><p style="padding:80px 20px">This systems map needs JavaScript to run.</p></noscript>
+</body>
+</html>
